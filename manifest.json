@@ -1,0 +1,26 @@
+{
+  "name": "ECC Sèmè-Maps",
+  "short_name": "Sèmè-Maps",
+  "description": "Carte interactive des paroisses, points de prière, secours et repères du pèlerinage de Sèmè-Plage.",
+  "lang": "fr",
+  "start_url": "/ecc-seme-maps/",
+  "scope": "/ecc-seme-maps/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b172a",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
