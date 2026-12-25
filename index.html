@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ECC Sèmè-Maps | Pèlerinage de la Nativité</title>
+  <link rel="manifest" href="/ecc-seme-maps/manifest.json">
+  <meta name="theme-color" content="#0ea5e9">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: #020617; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+    .panel { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 1000; max-height: 58vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96); border: 1px solid #334155; border-radius: 16px; padding: 14px; box-shadow: 0 20px 40px rgba(0,0,0,0.45); }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .title { font-weight: 700; font-size: 16px; color: #38bdf8; margin: 0; }
+    .sub { font-size: 12px; color: #94a3b8; margin: 2px 0 0; }
+    .btn-gps { background: #0ea5e9; color: #020617; border: 0; border-radius: 8px; padding: 8px 12px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input, select { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 9px 10px; font-size: 13px; }
+    ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    li { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #1e293b; padding: 10px; border-radius: 10px; font-size: 13px; }
+    .route-btn { background: transparent; color: #38bdf8; border: 0; font-weight: 700; font-size: 12px; cursor: pointer; flex-shrink: 0; }
+    details { border-top: 1px solid #1e293b; padding-top: 10px; }
+    summary { color: #38bdf8; font-size: 12px; font-weight: 600; cursor: pointer; }
+    form { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-save { background: #10b981; color: #020617; border: 0; border-radius: 8px; padding: 9px 12px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="panel">
+    <div class="top">
+      <div>
+        <h1 class="title">ECC Sèmè-Maps</h1>
+        <p class="sub">Site mondial de Sèmè-Plage · Mise à jour v2</p>
+      </div>
+      <button id="btn-gps" type="button" class="btn-gps">Ma position</button>
+    </div>
+    <div class="row">
+      <input id="search" type="search" placeholder="Rechercher une paroisse, podium, secours...">
+      <select id="cat">
+        <option value="all">Tout</option>
+        <option value="paroisse">Paroisses</option>
+        <option value="podium">Podium</option>
+        <option value="secours">Secours</option>
+        <option value="eau">Eau / Sanitaires</option>
+        <option value="parking">Parkings / Navettes</option>
+      </select>
+    </div>
+    <ul id="list"></ul>
+    <details>
+      <summary>Ajouter un point de prière (mémoire locale)</summary>
+      <form id="add-form">
+        <input id="name" required placeholder="Nom de la paroisse ou du repère">
+        <input id="info" placeholder="Chargé, téléphone, zone (optionnel)">
+        <div class="grid2">
+          <select id="new-cat">
+            <option value="paroisse">Paroisse</option>
+            <option value="podium">Podium</option>
+            <option value="secours">Secours</option>
+            <option value="eau">Eau / Sanitaires</option>
+            <option value="parking">Parking / Navette</option>
+          </select>
+          <button type="submit" class="btn-save">Enregistrer</button>
+        </div>
+      </form>
+    </details>
+  </div>
+  <script>
+    const STORAGE_KEY = 'ecc_seme_maps_places_v2';
+    const DEFAULT_PLACES = [
+      { id: '1', name: 'Podium Central — Site SBJ Oschoffa', cat: 'podium', lat: 6.3685, lng: 2.6152 },
+      { id: '2', name: 'Poste de Secours Principal', cat: 'secours', lat: 6.3694, lng: 2.6141 },
+      { id: '3', name: 'Zone Paroisses Bénin / Littoral', cat: 'paroisse', lat: 6.3676, lng: 2.6168 },
+      { id: '4', name: 'Point d’Eau & Sanitaires Nord', cat: 'eau', lat: 6.3702, lng: 2.6160 },
+      { id: '5', name: 'Parking Extérieur & Navettes', cat: 'parking', lat: 6.3720, lng: 2.6125 },
+      { id: '6', name: 'Paroisse Pierre Principale 1 — Acadjamey Fabro (Chargé : Awoya Fréjus · 0196158689 · Abomey-Calavi / Ekpé)', cat: 'paroisse', lat: 6.369944, lng: 2.611444 }
+    ];
+    let places = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || DEFAULT_PLACES;
+    let userPos = null, routeLine = null;
+    const map = L.map('map').setView([6.369944, 2.611444], 16);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    const markersLayer = L.layerGroup().addTo(map);
+    const COLORS = { podium: '#f59e0b', secours: '#ef4444', paroisse: '#38bdf8', eau: '#22c55e', parking: '#a855f7' };
+    function distMeters(a, b) {
+      const R = 6371000, r = d => d * Math.PI / 180;
+      const h = Math.sin(r(b.lat - a.lat)/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(r(b.lng - a.lng)/2)**2;
+      return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+    }
+    function render() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const cat = document.getElementById('cat').value;
+      const filtered = places.filter(p => (cat === 'all' || p.cat === cat) && (!q || p.name.toLowerCase().includes(q)));
+      markersLayer.clearLayers();
+      const list = document.getElementById('list');
+      list.innerHTML = '';
+      filtered.forEach(p => {
+        const marker = L.circleMarker([p.lat, p.lng], { radius: 9, color: '#0f172a', weight: 2, fillColor: COLORS[p.cat] || '#38bdf8', fillOpacity: 0.95 }).bindPopup('<strong>' + p.name + '</strong>').addTo(markersLayer);
+        const dText = userPos ? ' · ' + distMeters(userPos, p) + ' m' : '';
+        const li = document.createElement('li');
+        li.innerHTML = '<span>' + p.name + '<span style="color:#94a3b8;font-size:11px">' + dText + '</span></span><button type="button" class="route-btn">Itinéraire</button>';
+        li.querySelector('button').onclick = () => {
+          map.setView([p.lat, p.lng], 17); marker.openPopup();
+          if (routeLine) map.removeLayer(routeLine);
+          if (userPos) routeLine = L.polyline([[userPos.lat, userPos.lng], [p.lat, p.lng]], { color: '#38bdf8', dashArray: '6 6' }).addTo(map);
+        };
+        list.appendChild(li);
+      });
+    }
+    document.getElementById('search').oninput = render;
+    document.getElementById('cat').onchange = render;
+    document.getElementById('btn-gps').onclick = () => {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(pos => {
+        userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        L.circleMarker([userPos.lat, userPos.lng], { radius: 8, color: '#fff', fillColor: '#2563eb', fillOpacity: 1 }).addTo(map).bindPopup('Vous êtes ici');
+        map.setView([userPos.lat, userPos.lng], 17); render();
+      });
+    };
+    document.getElementById('add-form').onsubmit = e => {
+      e.preventDefault();
+      const baseName = document.getElementById('name').value.trim();
+      const info = document.getElementById('info').value.trim();
+      const cat = document.getElementById('new-cat').value;
+      if (!baseName) return;
+      const center = userPos || map.getCenter();
+      places.unshift({ id: String(Date.now()), name: info ? baseName + ' (' + info + ')' : baseName, cat, lat: center.lat, lng: center.lng });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(places));
+      document.getElementById('name').value = ''; document.getElementById('info').value = ''; render();
+    };
+    render();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/ecc-seme-maps/service-worker.js').then(r => r.update()).catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
